@@ -1,0 +1,10 @@
+*
+!web
+web/node_modules
+web/dist
+web/test-results
+!optiflow
+optiflow/__pycache__
+!requirements*.txt
+!tests
+tests/__pycache__

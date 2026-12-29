@@ -1,0 +1,37 @@
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: optiflow
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-localdemo}
+      POSTGRES_DB: optiflow
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U optiflow"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+  app:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8080:8000"
+    environment:
+      DATABASE_URL: postgresql+psycopg://optiflow:${POSTGRES_PASSWORD:-localdemo}@db/optiflow
+      OPTIFLOW_SOURCE: ${OPTIFLOW_SOURCE:-demo}
+      OPTIFLOW_STORE: ${OPTIFLOW_STORE:-CA_1}
+      OPTIFLOW_LIMIT: ${OPTIFLOW_LIMIT:-12}
+      OPTIFLOW_CAPACITY: ${OPTIFLOW_CAPACITY:-12000}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/api/health',timeout=4)"]
+      interval: 10s
+      timeout: 6s
+      retries: 12
+      start_period: 8s
+    volumes:
+      - ./data:/app/data:ro
+volumes:
+  pgdata:

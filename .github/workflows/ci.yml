@@ -1,0 +1,46 @@
+name: OptiFlow CI
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Check Python and run isolated unit and API tests
+        run: |
+          python -m pip install -r requirements-dev.txt
+          ruff check optiflow tests scripts
+          ruff format --check optiflow tests scripts
+          python -m pytest -q
+          python -m optiflow.benchmark --output /tmp/demo.json
+          python scripts/compare.py reports/demo.json /tmp/demo.json
+      - name: Build and start dashboard and PostgreSQL
+        run: docker compose -p optiflow up -d --build --wait
+      - name: Exercise database persistence
+        run: |
+          docker build --target test -t optiflow-test .
+          docker run --rm --network optiflow_default -e TEST_DATABASE_URL=postgresql+psycopg://optiflow:localdemo@db/optiflow optiflow-test
+      - name: Verify dashboard with Chromium
+        working-directory: web
+        run: |
+          npm ci
+          npx prettier --check src tests
+          npx playwright install --with-deps chromium
+          npm test
+      - name: Record logs on failure
+        if: failure()
+        run: docker compose -p optiflow logs
+      - name: Stop services
+        if: always()
+        run: docker compose -p optiflow down
